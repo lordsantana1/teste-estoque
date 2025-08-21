@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle de Estoque</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #667eea;
+            --primary-dark: #5a67d8;
+            --gradient-end: #764ba2;
+            --success-color: #28a745;
+            --danger-color: #dc3545;
+            --warning-color: #ffc107;
+            --info-color: #17a2b8;
+            --bg-body: #f4f7fc;
+            --bg-card: #ffffff;
+            --text-dark: #212529;
+            --text-light: #6c757d;
+            --border-color: #dee2e6;
+            --shadow: 0 4px 12px rgba(0,0,0,0.05);
+            --border-radius: 8px;
+            --row-entrada-bg: #e8f5e9;
+            --row-saida-bg: #ffebee;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-dark);
+            line-height: 1.6;
+        }
+
+        .container { max-width: 1280px; margin: 0 auto; padding: 25px; }
+
+        .header {
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--gradient-end) 100%);
+            color: white;
+            padding: 25px;
+            border-radius: var(--border-radius);
+            margin-bottom: 25px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .header h1 { font-weight: 600; }
+
+        .year-selector {
+            background: var(--bg-card); padding: 20px; border-radius: var(--border-radius);
+            margin-bottom: 25px; box-shadow: var(--shadow); display: flex;
+            align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px;
+        }
+        .year-selector select { padding: 10px; border: 1px solid var(--border-color); border-radius: 5px; font-size: 1em; font-weight: bold; }
+        .top-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+        
+        button {
+            border: none; border-radius: var(--border-radius); padding: 12px 24px;
+            font-size: 0.9em; font-weight: 600; cursor: pointer;
+            transition: all 0.2s ease; display: inline-flex; align-items: center; gap: 8px;
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .save-button { background: var(--success-color); color: white; }
+        .print-button { background: var(--info-color); color: white; }
+        .btn-destaque { background: linear-gradient(45deg, var(--warning-color), #ff9800); color: var(--text-dark); font-size: 1em; padding: 14px 28px; }
+        .btn-danger { background: var(--danger-color); color: white; }
+        .btn-warning { background: var(--warning-color); color: var(--text-dark); }
+
+        .tabs-container { margin-bottom: 25px; display: flex; flex-direction: column; gap: 5px; }
+        .tabs { display: flex; border-bottom: 1px solid var(--border-color); overflow-x: auto; }
+        .tabs-label { margin: 15px 0 8px 5px; font-weight: 600; color: var(--text-light); }
+        .tab-button {
+            flex: 0 1 auto; padding: 15px 20px; background: transparent;
+            border: none; border-bottom: 3px solid transparent; cursor: pointer;
+            transition: all 0.3s ease; font-weight: 600; color: var(--text-light); white-space: nowrap;
+        }
+        .tab-button:hover { color: var(--text-dark); }
+        .tab-button.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .content-card { background: var(--bg-card); padding: 30px; border-radius: var(--border-radius); box-shadow: var(--shadow); border: 1px solid #f0f0f0; margin-bottom: 25px; }
+        .content-card h2, .content-card h3 { color: var(--text-dark); margin-bottom: 20px; }
+
+        .form-row { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 15px; }
+        .form-col { flex: 1; min-width: 250px; }
+        label { display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-light); }
+        input, select { width: 100%; padding: 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius); font-size: 1em; }
+        input:focus, select:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2); }
+        .form-col.opcional { opacity: 0.6; transition: opacity 0.3s; }
+        .form-col.opcional.active { opacity: 1; }
+
+        .table-wrapper { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 16px; text-align: left; border-bottom: 1px solid var(--border-color); }
+        thead th { color: var(--text-light); font-size: 0.85em; text-transform: uppercase; }
+        tr:nth-child(even):not(.row-entrada):not(.row-saida) { background-color: #fcfdff; }
+        tr.alert-low { background-color: #fffde7; }
+        tr.alert-zero { background-color: var(--row-saida-bg) !important; font-weight: 600; color: var(--danger-color); }
+        .row-entrada { background-color: var(--row-entrada-bg); }
+        .row-saida { background-color: var(--row-saida-bg); }
+        .empty-state-row td { text-align: center; color: var(--text-light); font-style: italic; padding: 40px 20px; }
+
+        .product-management { border: 2px dashed var(--primary-light); text-align: center; }
+        .action-buttons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+        
+        .collapsible-header { cursor: pointer; user-select: none; }
+        .collapsible-header h3 { display: flex; justify-content: space-between; align-items: center; }
+        .toggle-icon { font-size: 1.5em; color: var(--text-light); }
+        .collapsible-content { max-height: 2000px; overflow: hidden; transition: max-height 0.5s ease-out; }
+        .collapsible-content.collapsed { max-height: 0; }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+        .stat-card { background: var(--bg-body); padding: 20px; border-radius: var(--border-radius); text-align: center; border: 1px solid var(--border-color); }
+        .stat-card.is-clickable { cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+        .stat-card.is-clickable:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+        .stat-number { font-size: 2em; font-weight: 700; color: var(--primary-color); }
+        .stat-label { color: var(--text-light); font-weight: 500; font-size: 0.9em; }
+        .stat-number.is-danger { color: var(--danger-color); }
+        .stat-text { font-size: 1.2em; font-weight: 600; color: var(--primary-color); }
+
+        #scrollTopBtn { display: none; position: fixed; bottom: 30px; right: 30px; z-index: 99; background-color: var(--primary-color); color: white; cursor: pointer; width: 50px; height: 50px; border-radius: 50%; font-size: 24px; box-shadow: var(--shadow); }
+
+        .toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 1050; }
+        .toast { background: var(--text-dark); color: white; padding: 15px 25px; border-radius: var(--border-radius); box-shadow: var(--shadow); margin-top: 10px; opacity: 0; transform: translateY(20px); transition: all 0.4s ease; }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.success { background: var(--success-color); }
+        .toast.error { background: var(--danger-color); }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1040; }
+        .modal-content { background: white; padding: 30px; border-radius: var(--border-radius); width: 90%; max-width: 500px; text-align: center; box-shadow: var(--shadow); }
+        .modal-buttons { margin-top: 20px; display: flex; justify-content: center; gap: 15px; }
+        #modalBody ul { list-style-type: none; padding: 0; margin-top: 20px; max-height: 300px; overflow-y: auto; text-align: left; }
+        #modalBody ul li { padding: 12px; border-bottom: 1px solid var(--border-color); cursor: pointer; }
+        #modalBody ul li:hover { background-color: var(--bg-body); }
+        #modalBody ul li:last-child { border-bottom: none; }
+        #modalBody .item-qtd { float: right; font-weight: bold; color: var(--primary-color); }
+        #modalBody .item-qtd.is-danger { color: var(--danger-color); }
+        
+        .alerta-estoque-box { padding: 15px; background-color: #fff9c4; border-radius: 8px; margin-bottom: 20px; border: 1px solid #fbc02d; }
+        .alerta-estoque-box h4 { margin-top: 0; color: #5f4300; margin-bottom: 5px; }
+        .alerta-estoque-lista { list-style-type: none; padding: 0; margin: 0; }
+        .alerta-estoque-lista li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(0,0,0,0.05); }
+        .alerta-estoque-lista li:last-child { border-bottom: none; }
+        .alerta-estoque-lista .item-name { font-weight: 500; }
+        .alerta-estoque-lista .item-quantity { font-weight: 700; color: var(--danger-color); }
+
+        .chart-wrapper { position: relative; height: 400px; width: 100%; margin-top: 30px;}
+
+        @media print { .no-print { display: none !important; } .tab-content, .content-card { display: block !important; box-shadow: none; border: none; } body { background: white; } }
+        @media (max-width: 768px) { .year-selector, .form-row { flex-direction: column; } .container { padding: 15px; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header"><h1>Sistema de Controle de Estoque</h1></div>
+        <div class="year-selector no-print">
+            <div><label for="anoSelecionado">Ano:</label><select id="anoSelecionado" onchange="mudarAno()"><option value="2025" selected>2025</option><option value="2026">2026</option><option value="2027">2027</option><option value="2028">2028</option></select></div>
+            <div class="top-buttons"><button class="save-button" onclick="salvarManual()">💾 Salvar</button><button class="print-button" onclick="imprimirPagina()">🖨️ Imprimir</button></div>
+        </div>
+
+        <div class="tabs-container no-print">
+            <div class="tabs">
+                <button class="tab-button active" onclick="showTab('movimentacoes')">Movimentações</button>
+                <button class="tab-button" onclick="showTab('estoque')">Estoque Atual</button>
+                <button class="tab-button" onclick="showTab('resumo')">Resumo Anual</button>
+            </div>
+            <div class="tabs-label">Relatórios Mensais</div>
+            <div class="tabs">
+                <button class="tab-button" onclick="showTab('janeiro')">Janeiro</button>
+                <button class="tab-button" onclick="showTab('fevereiro')">Fevereiro</button>
+                <button class="tab-button" onclick="showTab('marco')">Março</button>
+                <button class="tab-button" onclick="showTab('abril')">Abril</button>
+                <button class="tab-button" onclick="showTab('maio')">Maio</button>
+                <button class="tab-button" onclick="showTab('junho')">Junho</button>
+                <button class="tab-button" onclick="showTab('julho')">Julho</button>
+                <button class="tab-button" onclick="showTab('agosto')">Agosto</button>
+                <button class="tab-button" onclick="showTab('setembro')">Setembro</button>
+                <button class="tab-button" onclick="showTab('outubro')">Outubro</button>
+                <button class="tab-button" onclick="showTab('novembro')">Novembro</button>
+                <button class="tab-button" onclick="showTab('dezembro')">Dezembro</button>
+            </div>
+        </div>
+        
+        <div id="movimentacoes" class="tab-content active">
+            <div class="content-card no-print">
+                <h2>Painel Rápido</h2>
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-number" id="painel-produtos-cadastrados">0</div><div class="stat-label">Produtos Cadastrados</div></div>
+                    <div class="stat-card is-clickable" id="painel-estoque-baixo-card" onclick="mostrarItensBaixos()"><div class="stat-number" id="painel-estoque-baixo">0</div><div class="stat-label">Itens em Estoque Baixo</div></div>
+                </div>
+            </div>
+
+            <div class="content-card product-management no-print">
+                <button class="btn-destaque" onclick="adicionarProduto()">✨ Adicionar Novo Produto</button>
+            </div>
+
+            <div class="content-card">
+                <h2>Lançar Movimentações</h2>
+                <div class="form-group">
+                    <div class="form-row">
+                        <div class="form-col"><label for="data">Data</label><input type="date" id="data" required></div>
+                        <div class="form-col"><label for="tipo">Tipo</label><select id="tipo" required onchange="toggleCamposOpcionais()"><option value="">Selecione...</option><option value="Entrada">Entrada</option><option value="Saída">Saída</option></select></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-col"><label for="produto">Produto</label><select id="produto" required><option value="">Selecione...</option></select></div>
+                        <div class="form-col"><label for="quantidade">Quantidade</label><input type="number" id="quantidade" min="1" required></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-col opcional" id="setorCol"><label for="setor">Setor <small>(Obrigatório para Saídas)</small></label><input type="text" id="setor" placeholder="Ex: CTI, Almoxarifado"></div>
+                        <div class="form-col opcional" id="solicitanteCol"><label for="solicitante">Solicitante <small>(Obrigatório para Saídas)</small></label><input type="text" id="solicitante" placeholder="Nome do solicitante"></div>
+                    </div>
+                    <div class="form-row" style="margin-top: 25px;"><div class="form-col"><button onclick="adicionarMovimentacao()" style="background-color: var(--primary-color); color: white;">➕ Adicionar Movimentação</button></div></div>
+                </div>
+            </div>
+            
+            <div class="content-card">
+                <div class="collapsible-header" onclick="toggleVisibility('movimentacoes-content', this)">
+                    <h3>Histórico de Movimentações<span id="movimentacoes-toggle-icon" class="toggle-icon">−</span></h3>
+                </div>
+                <div id="movimentacoes-content" class="collapsible-content">
+                    <div class="search-bar no-print"><input type="search" id="filtroMovimentacoes" onkeyup="filtrarMovimentacoes()" placeholder="🔍 Buscar no histórico..."></div>
+                    <div class="table-wrapper"><table id="tabelaMovimentacoes"><thead><tr><th>Data</th><th>Tipo</th><th>Produto</th><th>Qtd.</th><th>Setor</th><th>Solicitante</th><th class="no-print">Ações</th></tr></thead><tbody></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="7">Nenhuma movimentação registrada neste período.</td></tr></tfoot></table></div>
+                </div>
+            </div>
+
+            <div class="content-card no-print">
+                 <h3>Outras Ações</h3>
+                <div class="action-buttons">
+                    <button class="btn-warning" onclick="editarProduto()">✏️ Editar Produto</button>
+                    <button class="btn-danger" onclick="removerProduto()">🗑️ Remover Produto</button>
+                    <button onclick="exportarParaJSON()" style="background-color: #546e7a; color:white;">💾 Exportar Backup</button>
+                    <button onclick="importarDeJSON()" style="background-color: #546e7a; color:white;">📂 Importar Backup</button>
+                    <button class="btn-danger" onclick="limparDados()" style="background-color: #b71c1c;">💥 Limpar Todos os Dados</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="estoque" class="tab-content"><div class="content-card"><h2>Estoque Atual</h2><div id="alertaEstoqueBaixo"></div><div class="table-wrapper"><table id="tabelaEstoque"><thead><tr><th>Produto</th><th>Última Movimentação</th><th>Estoque Inicial</th><th>Entradas</th><th>Saídas</th><th>Estoque Final</th></tr></thead><tbody></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="6">Nenhum produto cadastrado.</td></tr></tfoot></table></div></div></div>
+        
+        <div id="resumo" class="tab-content">
+            <div class="content-card">
+                <h2>Resumo Anual <span class="ano-display">2025</span></h2>
+                <div class="stats-grid no-print">
+                    <div class="stat-card"><div class="stat-number" id="totalMovimentacoes">0</div><div class="stat-label">Movimentações no Ano</div></div>
+                    <div class="stat-card"><div class="stat-text" id="produtoMaisSaida">--</div><div class="stat-label">Produto com Maior Saída</div></div>
+                    <div class="stat-card"><div class="stat-text" id="mesPicoSaidas">--</div><div class="stat-label">Mês de Pico de Saídas</div></div>
+                    <div class="stat-card"><div class="stat-number is-danger" id="produtosBaixosResumo">0</div><div class="stat-label">Produtos em Estoque Baixo</div></div>
+                </div>
+                <div class="chart-wrapper no-print">
+                    <canvas id="resumoChart"></canvas>
+                </div>
+                <h3 style="margin-top:40px;">Detalhamento de Saídas por Produto</h3>
+                <div class="table-wrapper"><table id="tabelaResumo"><thead><tr><th>Produto</th><th>Jan</th><th>Fev</th><th>Mar</th><th>Abr</th><th>Mai</th><th>Jun</th><th>Jul</th><th>Ago</th><th>Set</th><th>Out</th><th>Nov</th><th>Dez</th><th>Total Anual</th></tr></thead><tbody></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="14">Nenhum produto cadastrado para gerar o resumo.</td></tr></tfoot></table></div>
+            </div>
+        </div>
+        
+        <div id="janeiro" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Janeiro <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="janeiro-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Janeiro.</td></tr></tfoot></table></div></div></div>
+        <div id="fevereiro" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Fevereiro <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="fevereiro-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Fevereiro.</td></tr></tfoot></table></div></div></div>
+        <div id="marco" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Março <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="marco-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Março.</td></tr></tfoot></table></div></div></div>
+        <div id="abril" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Abril <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="abril-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Abril.</td></tr></tfoot></table></div></div></div>
+        <div id="maio" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Maio <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="maio-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Maio.</td></tr></tfoot></table></div></div></div>
+        <div id="junho" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Junho <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="junho-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Junho.</td></tr></tfoot></table></div></div></div>
+        <div id="julho" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Julho <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="julho-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Julho.</td></tr></tfoot></table></div></div></div>
+        <div id="agosto" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Agosto <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="agosto-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Agosto.</td></tr></tfoot></table></div></div></div>
+        <div id="setembro" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Setembro <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="setembro-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Setembro.</td></tr></tfoot></table></div></div></div>
+        <div id="outubro" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Outubro <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="outubro-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Outubro.</td></tr></tfoot></table></div></div></div>
+        <div id="novembro" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Novembro <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="novembro-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Novembro.</td></tr></tfoot></table></div></div></div>
+        <div id="dezembro" class="tab-content"><div class="content-card"><h2>Relatório de Saídas - Dezembro <span class="ano-display">2025</span></h2><div class="table-wrapper"><table><thead><tr><th>Data</th><th>Produto</th><th>Saídas (Qtd)</th><th>Setor</th><th>Solicitado por</th></tr></thead><tbody id="dezembro-tbody"></tbody><tfoot class="empty-state-row"><tr class="no-print"><td colspan="5">Nenhuma saída registrada em Dezembro.</td></tr></tfoot></table></div></div></div>
+
+        <footer class="footer-log no-print">
+            <p id="saveLog">Nenhuma alteração registrada ainda.</p>
+            <p>Controle de Estoque</p>
+        </footer>
+    </div>
+
+    <button id="scrollTopBtn" title="Voltar ao topo" class="no-print">↑</button>
+    <div id="toastContainer" class="toast-container"></div>
+    <div id="modalOverlay" class="modal-overlay no-print">
+        <div class="modal-content">
+            <h3 id="modalTitle" style="color:var(--text-dark)"></h3>
+            <div id="modalBody"></div>
+            <div class="modal-buttons">
+                <button id="modalConfirmBtn" class="btn-danger">Confirmar</button>
+                <button id="modalCancelBtn" style="background-color: var(--border-color)">Cancelar</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let anoAtual = 2025; let estoque = {}; let movimentacoes = []; let contadorId = 1; let uiSettings = { movimentacoesCollapsed: false };
+        const meses = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+        const nomeMeses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+        const nomeMesesAbrev = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+        const ESTOQUE_BAIXO_THRESHOLD = 5;
+        let resumoChartInstance = null;
+        Chart.register(ChartDataLabels);
+
+        function showModal(config) {
+            const overlay = document.getElementById('modalOverlay');
+            document.getElementById('modalTitle').textContent = config.title;
+            const modalBody = document.getElementById('modalBody');
+            modalBody.innerHTML = config.body || '';
+            const confirmBtn = document.getElementById('modalConfirmBtn');
+            const cancelBtn = document.getElementById('modalCancelBtn');
+            confirmBtn.style.display = config.confirmText ? 'inline-flex' : 'none';
+            confirmBtn.textContent = config.confirmText || '';
+            cancelBtn.textContent = config.cancelText || 'Cancelar';
+            const handleConfirm = () => { if (config.onConfirm) config.onConfirm(); closeModal(); };
+            const closeModal = () => { overlay.style.display = 'none'; confirmBtn.removeEventListener('click', handleConfirm); cancelBtn.removeEventListener('click', closeModal); };
+            confirmBtn.addEventListener('click', handleConfirm);
+            cancelBtn.addEventListener('click', closeModal);
+            overlay.style.display = 'flex';
+        }
+        function showConfirm(message, onConfirm) { showModal({ title: 'Confirmação', body: `<p style="color:var(--text-light); margin-top: 10px;">${message}</p>`, confirmText: 'Confirmar', onConfirm: onConfirm }); }
+        
+        function salvarDados() { const saveLog = { timestamp: new Date().toISOString() }; const dados = { estoque, movimentacoes, contadorId, anoAtual, saveLog, uiSettings }; try { localStorage.setItem('controleEstoqueV7_1', JSON.stringify(dados)); document.getElementById('saveLog').textContent = `Salvo em: ${new Date(saveLog.timestamp).toLocaleString('pt-BR')}`; return true; } catch (error) { console.error('Erro ao salvar:', error); return false; } }
+        function carregarDados() { try { const dadosSalvos = localStorage.getItem('controleEstoqueV7_1'); if (dadosSalvos) { const dados = JSON.parse(dadosSalvos); estoque = dados.estoque || {}; movimentacoes = dados.movimentacoes || []; contadorId = dados.contadorId || Math.max(...movimentacoes.map(m => m.id || 0), 0) + 1; anoAtual = dados.anoAtual || 2025; uiSettings = dados.uiSettings || { movimentacoesCollapsed: false }; document.getElementById('anoSelecionado').value = anoAtual; if(dados.saveLog) document.getElementById('saveLog').textContent = `Último salvamento: ${new Date(dados.saveLog.timestamp).toLocaleString('pt-BR')}`; return true; } } catch (error) { console.error('Erro ao carregar:', error); } return false; }
+
+        function showToast(message, type = 'info') { const container = document.getElementById('toastContainer'); const toast = document.createElement('div'); toast.className = `toast ${type}`; toast.textContent = message; container.appendChild(toast); setTimeout(() => toast.classList.add('show'), 10); setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 500); }, 4000); }
+        function toggleVisibility(contentId, headerElement) { const content = document.getElementById(contentId); const icon = headerElement.querySelector('.toggle-icon'); if (content) { content.classList.toggle('collapsed'); const isCollapsed = content.classList.contains('collapsed'); icon.textContent = isCollapsed ? '＋' : '−'; if (contentId === 'movimentacoes-content') { uiSettings.movimentacoesCollapsed = isCollapsed; } } }
+        function showTab(tabName) { document.querySelectorAll('.tab-content, .tab-button').forEach(el => el.classList.remove('active')); document.querySelectorAll(`.tab-button[onclick="showTab('${tabName}')"]`).forEach(btn => btn.classList.add('active')); document.getElementById(tabName).classList.add('active'); if (['estoque', 'resumo'].includes(tabName) || meses.includes(tabName)) { atualizarTudo(); } }
+        function mudarAno() { anoAtual = parseInt(document.getElementById('anoSelecionado').value); document.querySelectorAll('.ano-display').forEach(el => el.textContent = anoAtual); atualizarTudo(); salvarDados(); }
+        function imprimirPagina() { window.print(); }
+        function salvarManual() { if (salvarDados()) { showToast('✅ Dados salvos com sucesso!', 'success'); } }
+        
+        function limparDados() {
+            const password = prompt("Para confirmar a exclusão de TODOS os dados, digite a senha de segurança:");
+            if (password === null) return;
+            if (password === "Lord1136!") {
+                showConfirm('⚠️ Você tem CERTEZA ABSOLUTA? Esta ação é IRREVERSÍVEL e apagará todo o estoque e histórico.', () => { estoque = {}; movimentacoes = []; contadorId = 1; localStorage.removeItem('controleEstoqueV7_1'); atualizarTudo(); showToast('✅ Todos os dados foram limpos!', 'success'); });
+            } else { showToast("❌ Senha incorreta. A operação foi cancelada.", 'error'); }
+        }
+        
+        function adicionarMovimentacao() {
+            const data = document.getElementById('data').value; const tipo = document.getElementById('tipo').value; const produto = document.getElementById('produto').value; const quantidade = parseInt(document.getElementById('quantidade').value); const setor = document.getElementById('setor').value; const solicitante = document.getElementById('solicitante').value;
+            if (!data || !tipo || !produto || !quantidade) { showToast('❌ Preencha os campos obrigatórios!', 'error'); return; }
+            if (tipo === 'Saída' && (!setor || !solicitante)) { showToast('❌ Para saídas, Setor e Solicitante são obrigatórios!', 'error'); return; }
+            const estoqueAtual = (estoque[produto]?.inicial || 0) + (estoque[produto]?.entradas || 0) - (estoque[produto]?.saidas || 0);
+            if (tipo === 'Saída' && quantidade > estoqueAtual) { showToast(`❌ Estoque insuficiente para ${produto}. Apenas ${estoqueAtual} disponíveis.`, 'error'); return; }
+            movimentacoes.push({ id: contadorId++, data, tipo, produto, quantidade, setor: tipo === 'Entrada' ? '' : setor, solicitante: tipo === 'Entrada' ? '' : solicitante });
+            estoque[produto][tipo === 'Entrada' ? 'entradas' : 'saidas'] += quantidade;
+            estoque[produto].ultimaModificacao = new Date().toISOString();
+            ['tipo', 'produto', 'quantidade', 'setor', 'solicitante'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('data').valueAsDate = new Date();
+            atualizarTudo(); salvarDados(); showToast('✅ Movimentação adicionada!', 'success');
+        }
+
+        function removerMovimentacao(id) { showConfirm('Deseja realmente remover esta movimentação?', () => { const movIndex = movimentacoes.findIndex(m => m.id === id); if (movIndex > -1) { const mov = movimentacoes[movIndex]; estoque[mov.produto][mov.tipo === 'Entrada' ? 'entradas' : 'saidas'] -= mov.quantidade; movimentacoes.splice(movIndex, 1); estoque[mov.produto].ultimaModificacao = new Date().toISOString(); atualizarTudo(); salvarDados(); } }); }
+        
+        function adicionarProduto() {
+            const nome = prompt('Nome do novo produto:'); if (!nome || !nome.trim()) return;
+            const nomeLimpo = nome.trim();
+            const nomePadronizado = nomeLimpo.charAt(0).toUpperCase() + nomeLimpo.slice(1).toLowerCase();
+            if (estoque[nomePadronizado]) { showToast('❌ Este produto já existe!', 'error'); return; }
+            const estoqueInicial = parseInt(prompt('Estoque inicial:', '0') || '0'); if (isNaN(estoqueInicial)) { showToast('❌ Estoque inicial inválido.', 'error'); return; }
+            estoque[nomePadronizado] = { inicial: estoqueInicial, entradas: 0, saidas: 0, ultimaModificacao: null };
+            atualizarTudo(); salvarDados(); showToast('✨ Produto adicionado com sucesso!', 'success');
+        }
+
+        function editarProduto() {
+            const produtos = Object.keys(estoque).sort();
+            if(produtos.length === 0) { showToast('Nenhum produto cadastrado para editar.', 'error'); return; }
+            let productListHTML = '<ul>';
+            produtos.forEach(p => { productListHTML += `<li onclick="iniciarEdicaoReal('${p.replace(/'/g, "\\'")}')">${p}</li>`; });
+            productListHTML += '</ul>';
+            showModal({ title: 'Selecione um produto para editar', body: productListHTML, cancelText: 'Fechar' });
+        }
+
+        function iniciarEdicaoReal(nomeProduto) {
+            document.getElementById('modalOverlay').style.display = 'none';
+            const produtoAtual = estoque[nomeProduto];
+            const body = `<div class="form-col" style="text-align: left; margin-bottom: 15px;"><label for="edit-nome-produto">Nome do Produto</label><input type="text" id="edit-nome-produto" value="${nomeProduto}"></div><div class="form-col" style="text-align: left;"><label for="edit-estoque-inicial">Estoque Inicial</label><input type="number" id="edit-estoque-inicial" value="${produtoAtual.inicial}"></div>`;
+            showModal({ 
+                title: `Editando "${nomeProduto}"`, 
+                body: body, 
+                confirmText: 'Salvar Alterações', 
+                onConfirm: () => {
+                    const novoNomeInput = document.getElementById('edit-nome-produto').value.trim();
+                    const novoNomeFinal = novoNomeInput.charAt(0).toUpperCase() + novoNomeInput.slice(1).toLowerCase();
+                    const novoEstoqueInicial = parseInt(document.getElementById('edit-estoque-inicial').value);
+                    if (!novoNomeFinal) { showToast('❌ O nome do produto não pode ser vazio.', 'error'); return; }
+                    if (isNaN(novoEstoqueInicial)) { showToast('❌ Valor de estoque inicial inválido.', 'error'); return; }
+                    if (novoNomeFinal !== nomeProduto && estoque[novoNomeFinal]) { showToast('❌ Já existe um produto com este novo nome!', 'error'); return; }
+                    if (novoNomeFinal !== nomeProduto) { estoque[novoNomeFinal] = { ...estoque[nomeProduto] }; delete estoque[nomeProduto]; movimentacoes.forEach(m => { if (m.produto === nomeProduto) m.produto = novoNomeFinal; }); }
+                    estoque[novoNomeFinal].inicial = novoEstoqueInicial;
+                    atualizarTudo(); salvarDados(); showToast('✏️ Produto atualizado!', 'success');
+                }
+            });
+        }
+
+        function removerProduto() {
+            const nome = prompt(`Digite o nome EXATO do produto que deseja remover:\n\n${Object.keys(estoque).sort().join('\n')}`); if (!nome || !estoque[nome]) { showToast('❌ Produto não encontrado!', 'error'); return; }
+            showConfirm(`⚠️ TEM CERTEZA que deseja remover o produto "${nome}" e TODAS as suas movimentações?`, () => { delete estoque[nome]; movimentacoes = movimentacoes.filter(m => m.produto !== nome); atualizarTudo(); salvarDados(); showToast('🗑️ Produto removido com sucesso!', 'success'); });
+        }
+
+        function exportarParaJSON() { const dados = { estoque, movimentacoes, anoAtual, exportado_em: new Date().toLocaleString('pt-BR'), versao: '1' }; const dataStr = JSON.stringify(dados, null, 2); const blob = new Blob([dataStr], {type: 'application/json'}); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `estoque_backup_${anoAtual}_${new Date().toISOString().split('T')[0]}.json`; link.click(); URL.revokeObjectURL(url); showToast('✅ Backup exportado com sucesso!', 'success'); }
+        function importarDeJSON() { const input = document.createElement('input'); input.type = 'file'; input.accept = '.json'; input.onchange = e => { const file = e.target.files[0]; if (file) { const reader = new FileReader(); reader.onload = e => { try { const dados = JSON.parse(e.target.result); if (dados.estoque && dados.movimentacoes) { showConfirm('Deseja substituir os dados atuais pelos dados do arquivo?', () => { estoque = dados.estoque; movimentacoes = dados.movimentacoes; anoAtual = dados.anoAtual || 2025; document.getElementById('anoSelecionado').value = anoAtual; salvarDados(); atualizarTudo(); showToast('✅ Dados importados com sucesso!', 'success'); }); } else { showToast('❌ Arquivo de backup inválido!', 'error'); } } catch (error) { showToast('❌ Erro ao ler arquivo: ' + error.message, 'error'); } }; reader.readAsText(file); } }; input.click(); }
+        
+        function mostrarItensBaixos() {
+            let itensBaixos = [];
+            Object.keys(estoque).sort().forEach(produto => { const item = estoque[produto]; const estoqueFinal = item.inicial + item.entradas - item.saidas; if(estoqueFinal <= ESTOQUE_BAIXO_THRESHOLD) { itensBaixos.push({nome: produto, qtd: estoqueFinal}); } });
+            if(itensBaixos.length === 0) { showToast('🎉 Nenhum item com estoque baixo no momento.', 'success'); return; }
+            let listHTML = '<ul>';
+            itensBaixos.forEach(item => { listHTML += `<li>${item.nome} <span class="item-qtd ${item.qtd === 0 ? 'is-danger' : ''}">${item.qtd} un.</span></li>`; });
+            listHTML += '</ul>';
+            showModal({ title: 'Itens com Estoque Baixo', body: listHTML, cancelText: 'Fechar' });
+        }
+        
+        function animateValue(element, start, end, duration) {
+            if (start === end) return;
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                element.innerHTML = Math.floor(progress * (end - start) + start);
+                if (progress < 1) { window.requestAnimationFrame(step); }
+            };
+            window.requestAnimationFrame(step);
+        }
+        
+        function atualizarTudo() {
+            const funcoes = ['atualizarSelectProdutos', 'atualizarTabelaMovimentacoes', 'atualizarTabelaEstoque', 'atualizarAbasMensais', 'atualizarResumo', 'atualizarPainelRapido'];
+            funcoes.forEach(fn => { try { window[fn](); } catch (e) { console.error(`Erro ao executar a função ${fn}:`, e); } });
+        }
+        
+        function atualizarPainelRapido() {
+            let itensBaixos = 0;
+            Object.values(estoque).forEach(item => { const estoqueFinal = item.inicial + item.entradas - item.saidas; if (estoqueFinal <= ESTOQUE_BAIXO_THRESHOLD) { itensBaixos++; } });
+            const produtosAtivosEl = document.getElementById('painel-produtos-cadastrados');
+            const itensBaixosEl = document.getElementById('painel-estoque-baixo');
+            animateValue(produtosAtivosEl, parseInt(produtosAtivosEl.textContent) || 0, Object.keys(estoque).length, 500);
+            animateValue(itensBaixosEl, parseInt(itensBaixosEl.textContent) || 0, itensBaixos, 500);
+            itensBaixosEl.classList.toggle('is-danger', itensBaixos > 0);
+        }
+
+        function atualizarTabelaComDados(tbody, dados) { const tfoot = tbody.nextElementSibling; if(tfoot) { tfoot.style.display = dados.length === 0 ? 'table-footer-group' : 'none'; } }
+        function atualizarSelectProdutos() { const select = document.getElementById('produto'); select.innerHTML = '<option value="">Selecione...</option>'; Object.keys(estoque).sort().forEach(p => select.innerHTML += `<option value="${p}">${p}</option>`); }
+
+        function atualizarTabelaMovimentacoes() {
+            const tbody = document.querySelector('#tabelaMovimentacoes tbody'); tbody.innerHTML = '';
+            const dadosFiltrados = movimentacoes.filter(m => new Date(m.data).getFullYear() === anoAtual).sort((a, b) => new Date(b.data) - new Date(a.data));
+            dadosFiltrados.forEach(mov => { const row = tbody.insertRow(); row.className = mov.tipo === 'Entrada' ? 'row-entrada' : 'row-saida'; row.innerHTML = `<td>${new Date(mov.data).toLocaleDateString('pt-BR', {timeZone: 'UTC'})}</td><td>${mov.tipo}</td><td>${mov.produto}</td><td>${mov.quantidade}</td><td>${mov.setor || '-'}</td><td>${mov.solicitante || '-'}</td><td class="no-print"><button onclick="removerMovimentacao(${mov.id})" class="btn-danger" style="padding: 5px 10px; font-size: 12px;">🗑️</button></td>`; });
+            atualizarTabelaComDados(tbody, dadosFiltrados);
+        }
+
+        function atualizarTabelaEstoque() {
+            const tbody = document.querySelector('#tabelaEstoque tbody'); tbody.innerHTML = ''; let produtosBaixos = []; const produtos = Object.keys(estoque).sort();
+            produtos.forEach(produto => { 
+                const item = estoque[produto]; const estoqueFinal = item.inicial + item.entradas - item.saidas; 
+                const row = tbody.insertRow(); 
+                if (estoqueFinal === 0) { row.className = 'alert-zero'; produtosBaixos.push({ nome: produto, qtd: estoqueFinal }); } 
+                else if (estoqueFinal <= ESTOQUE_BAIXO_THRESHOLD) { row.className = 'alert-low'; produtosBaixos.push({ nome: produto, qtd: estoqueFinal }); } 
+                const ultimaMod = item.ultimaModificacao ? new Date(item.ultimaModificacao).toLocaleDateString('pt-BR', {timeZone: 'UTC'}) : '--';
+                row.innerHTML = `<td>${produto}</td><td>${ultimaMod}</td><td>${item.inicial}</td><td>${item.entradas}</td><td>${item.saidas}</td><td><strong>${estoqueFinal}</strong></td>`; 
+            });
+            const alertaDiv = document.getElementById('alertaEstoqueBaixo');
+            if (produtosBaixos.length > 0) { alertaDiv.style.display = 'block'; alertaDiv.innerHTML = `<div class="alerta-estoque-box"><h4>⚠️ Atenção: Estoque Crítico!</h4><ul class="alerta-estoque-lista">${produtosBaixos.map(p => `<li><span class="item-name">${p.nome}</span><span class="item-quantity">${p.qtd} un.</span></li>`).join('')}</ul></div>`; } else { alertaDiv.style.display = 'none'; }
+            atualizarTabelaComDados(tbody, produtos);
+        }
+        
+        function atualizarAbasMensais() { meses.forEach((mes, mesIndex) => { const tbody = document.getElementById(`${mes}-tbody`); tbody.innerHTML = ''; const dadosFiltrados = movimentacoes.filter(m => { const d = new Date(m.data); return d.getFullYear() === anoAtual && d.getMonth() === mesIndex && m.tipo === 'Saída'; }).sort((a,b) => new Date(a.data) - new Date(b.data)); dadosFiltrados.forEach(item => { const row = tbody.insertRow(); row.innerHTML = `<td>${new Date(item.data).toLocaleDateString('pt-BR', {timeZone: 'UTC'})}</td><td>${item.produto}</td><td>${item.quantidade}</td><td>${item.setor}</td><td>${item.solicitante || '-'}</td>`; }); atualizarTabelaComDados(tbody, dadosFiltrados); }); }
+
+        function atualizarResumo() {
+            const movsAno = movimentacoes.filter(m => new Date(m.data).getFullYear() === anoAtual);
+            let contagemSaidasPorProduto = {};
+            let contagemSaidasPorMes = new Array(12).fill(0);
+            let totalItensBaixos = 0;
+            movsAno.forEach(m => { if(m.tipo === 'Saída') { contagemSaidasPorProduto[m.produto] = (contagemSaidasPorProduto[m.produto] || 0) + m.quantidade; const mesIndex = new Date(m.data).getMonth(); contagemSaidasPorMes[mesIndex] += m.quantidade; } });
+            Object.values(estoque).forEach(item => { const estoqueFinal = item.inicial + item.entradas - item.saidas; if (estoqueFinal <= ESTOQUE_BAIXO_THRESHOLD) { totalItensBaixos++; } });
+
+            const produtoPico = Object.keys(contagemSaidasPorProduto).reduce((a, b) => contagemSaidasPorProduto[a] > contagemSaidasPorProduto[b] ? a : b, 'N/A');
+            const maiorValorMes = Math.max(...contagemSaidasPorMes);
+            const mesPicoIndex = contagemSaidasPorMes.indexOf(maiorValorMes);
+            const mesPico = maiorValorMes > 0 ? nomeMeses[mesPicoIndex] : 'N/A';
+            
+            animateValue(document.getElementById('totalMovimentacoes'), parseInt(document.getElementById('totalMovimentacoes').textContent) || 0, movsAno.length, 500);
+            document.getElementById('produtoMaisSaida').textContent = produtoPico;
+            document.getElementById('mesPicoSaidas').textContent = mesPico;
+            animateValue(document.getElementById('produtosBaixosResumo'), parseInt(document.getElementById('produtosBaixosResumo').textContent) || 0, totalItensBaixos, 500);
+            
+            const tbody = document.querySelector('#tabelaResumo tbody'); tbody.innerHTML = '';
+            const produtos = Object.keys(estoque).sort();
+            produtos.forEach(produto => { const row = tbody.insertRow(); let totalAnual = 0; let cellsHTML = `<td>${produto}</td>`; meses.forEach((_, mesIndex) => { const saidasMes = movsAno.filter(m => m.tipo === 'Saída' && m.produto === produto && new Date(m.data).getMonth() === mesIndex).reduce((s, m) => s + m.quantidade, 0); cellsHTML += `<td>${saidasMes}</td>`; totalAnual += saidasMes; }); row.innerHTML = `${cellsHTML}<td><strong>${totalAnual}</strong></td>`; });
+            atualizarTabelaComDados(tbody, produtos);
+            
+            renderizarGraficoResumo(movsAno);
+        }
+        
+        function renderizarGraficoResumo(movsAno) {
+            const ctx = document.getElementById('resumoChart');
+            if (resumoChartInstance) { resumoChartInstance.destroy(); }
+            const saidasMensais = nomeMesesAbrev.map((_, mesIndex) => { return movsAno.filter(m => m.tipo === 'Saída' && new Date(m.data).getMonth() === mesIndex).reduce((sum, m) => sum + m.quantidade, 0); });
+            resumoChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: nomeMesesAbrev,
+                    datasets: [{
+                        label: 'Total de Saídas', data: saidasMensais,
+                        backgroundColor: 'rgba(102, 126, 234, 0.8)', borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 1, borderRadius: 5,
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: true, text: 'Volume Total de Saídas Mensais', font: { size: 16 } },
+                        tooltip: { callbacks: { label: function(context) { return `${context.dataset.label}: ${context.raw} unidades`; } } },
+                        datalabels: {
+                            anchor: 'end', align: 'top', color: '#555',
+                            font: { weight: 'bold' },
+                            formatter: (value) => value > 0 ? value : '',
+                        }
+                    },
+                    scales: { y: { beginAtZero: true, ticks: { stepSize: 10 }, title: { display: true, text: 'Quantidade de Unidades' } } }
+                }
+            });
+        }
+
+        function toggleCamposOpcionais() { const isSaida = document.getElementById('tipo').value === 'Saída'; document.getElementById('setorCol').classList.toggle('active', isSaida); document.getElementById('solicitanteCol').classList.toggle('active', isSaida); document.getElementById('setor').required = isSaida; document.getElementById('solicitante').required = isSaida; if (!isSaida) { document.getElementById('setor').value = ''; document.getElementById('solicitante').value = ''; } }
+        function filtrarMovimentacoes() { const filtro = document.getElementById('filtroMovimentacoes').value.toLowerCase(); document.querySelectorAll('#tabelaMovimentacoes tbody tr').forEach(linha => { linha.style.display = linha.textContent.toLowerCase().includes(filtro) ? '' : 'none'; }); }
+
+        const scrollTopBtn = document.getElementById("scrollTopBtn");
+        window.onscroll = () => { scrollTopBtn.style.display = (document.body.scrollTop > 200 || document.documentElement.scrollTop > 200) ? "block" : "none"; };
+        scrollTopBtn.addEventListener('click', () => { window.scrollTo(0, 0); });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!carregarDados()) {
+                estoque = { 'Soro fisiologico 500ml': { inicial: 50, entradas: 0, saidas: 0, ultimaModificacao: null }, 'Gaze esteril (pacote)': { inicial: 3, entradas: 0, saidas: 0, ultimaModificacao: null }, 'Luva cirurgica (par)': { inicial: 10, entradas: 5, saidas: 15, ultimaModificacao: new Date().toISOString() } };
+                salvarDados();
+            }
+            if(uiSettings.movimentacoesCollapsed) { document.getElementById('movimentacoes-content').classList.add('collapsed'); document.getElementById('movimentacoes-toggle-icon').textContent = '＋'; }
+            document.querySelectorAll('.ano-display').forEach(el => el.textContent = anoAtual);
+            document.getElementById('data').valueAsDate = new Date();
+            atualizarTudo();
+            setInterval(salvarDados, 180000); // Salva a cada 3 minutos
+        });
+
+        window.addEventListener('beforeunload', salvarDados);
+        document.addEventListener('keydown', e => { if (e.ctrlKey && e.key === 's') { e.preventDefault(); salvarManual(); } });
+    </script>
+</body>
+</html>
